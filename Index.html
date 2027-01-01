@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="บัญชีร้าน">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>บัญชีร้าน</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+:root{--p:#0f766e;--bg:#f1f5f9;--t:#0f172a;--m:#64748b;--g:#16a34a;--r:#dc2626}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Noto Sans Thai","Sarabun",sans-serif;background:var(--bg);color:var(--t);padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+header{background:var(--p);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-weight:700;font-size:18px;position:sticky;top:0;z-index:5}
+main{max-width:900px;margin:auto;padding:12px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+h3{margin:0 0 10px;font-size:16px}
+label{display:block;font-size:13px;color:var(--m);margin:8px 0}
+input,select{width:100%;padding:11px;font-size:16px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--t);margin-top:4px}
+.btn,.btn2{width:100%;padding:13px;border:0;border-radius:10px;font-size:16px;font-weight:600;margin-top:10px}
+.btn{background:var(--p);color:#fff}.btn2{background:#e2e8f0;color:var(--t)}
+.big{background:#f59e0b;font-size:17px;padding:16px}
+.row2{display:flex;gap:6px;align-items:center;margin-top:6px}.row2>*{margin:0}
+.x{flex:0 0 40px;height:40px;border:0;border-radius:10px;background:#fee2e2;color:var(--r);font-size:16px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.kpi{background:#fff;border-radius:14px;padding:12px}.kpi small{color:var(--m)}.kpi b{display:block;font-size:19px;margin-top:4px}
+.pos{color:var(--g)}.neg{color:var(--r)}
+.seg{display:flex;background:#e2e8f0;border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;padding:9px;border-radius:8px;font-size:15px;color:var(--t)}.seg .on{background:#fff;font-weight:700}
+.li{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f1f5f9;gap:8px}.li small{color:var(--m);display:block}
+.tag{background:#fef3c7;color:#92400e;font-size:11px;padding:2px 6px;border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.irow{border:1px solid #e2e8f0;border-radius:10px;padding:8px;margin-top:8px}
+.note{font-size:12px;color:var(--m)}
+.prev{max-width:100%;max-height:260px;display:block;margin:auto;border-radius:8px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #e2e8f0;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;background:none;padding:8px 0;font-size:11px;color:var(--m)}nav button span{display:block;font-size:22px}nav .on{color:var(--p);font-weight:700}
+.modal{position:fixed;inset:0;background:#000c;z-index:20;display:flex;align-items:center;justify-content:center;padding:10px}.modal img{max-width:100%;max-height:92vh;border-radius:8px}
+#toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:20px;opacity:0;transition:.3s;z-index:30;pointer-events:none}#toast.show{opacity:1}
+@media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+@media print{nav,header,.noprint{display:none!important}body{background:#fff;padding:0}.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><span id="title">บัญชีร้าน</span></header>
+<main id="view"></main>
+<div id="toast"></div>
+<nav>
+ <button data-v="home" onclick="go('home')"><span>🏠</span>ภาพรวม</button>
+ <button data-v="sales" onclick="go('sales')"><span>💵</span>ขาย</button>
+ <button data-v="expense" onclick="go('expense')"><span>🧾</span>จ่าย</button>
+ <button data-v="price" onclick="go('price')"><span>📈</span>ราคา</button>
+ <button data-v="report" onclick="go('report')"><span>📑</span>รายงาน</button>
+ <button data-v="settings" onclick="go('settings')"><span>⚙️</span>ตั้งค่า</button>
+</nav>
+<script>
+/* ===== ค่าพื้นฐาน ===== */
+const CATS={material:{n:'วัตถุดิบหลัก',biz:1},rent:{n:'ค่าที่',biz:1},fuel:{n:'ค่าน้ำมันรถ',biz:1},utility:{n:'ค่าน้ำค่าไฟ',biz:1},gas:{n:'ค่าแก๊สหุงต้ม',biz:1},other:{n:'อื่นๆ (ร้าน)',biz:1},food:{n:'ค่ากินรายวัน (ส่วนตัว)',biz:0},personal:{n:'ส่วนตัวอื่นๆ',biz:0}};
+const UNITS=['กก.','กรัม','ถุง','แพ็ค','ขวด','ฟอง','แผง','ชิ้น','ลัง','กล่อง','ลิตร','ถัง','มัด'];
+const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const STORES=['accounts','sales','expenses','slips'];
+const $=s=>document.querySelector(s), V=document.getElementById('view');
+const pad=n=>String(n).padStart(2,'0'), avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const fm=n=>(+n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const thDate=d=>`${+d.slice(8)} ${TM[+d.slice(5,7)-1]} ${+d.slice(0,4)+543}`;
+const mIdx=k=>+k.slice(0,4)*12+ +k.slice(5,7);
+let S={accounts:[],sales:[],expenses:[]}, SCAN=null, cur='home';
+let CFG=JSON.parse(localStorage.getItem('cfg')||'{"shop":"","owner":""}');
+const saveCFG=()=>localStorage.setItem('cfg',JSON.stringify(CFG));
+const UI={period:'month',gran:'month',item:'',year:''};
+
+/* ===== ฐานข้อมูลในเครื่อง (IndexedDB) ===== */
+const DB={db:null,
+ open(){return new Promise((res,rej)=>{const r=indexedDB.open('shopbook',1);r.onupgradeneeded=()=>STORES.forEach(s=>{if(!r.result.objectStoreNames.contains(s))r.result.createObjectStore(s,{keyPath:'id'})});r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+ st(s,m){return this.db.transaction(s,m).objectStore(s)},
+ req(q){return new Promise((res,rej)=>{q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+ all(s){return this.req(this.st(s,'readonly').getAll())}, get(s,id){return this.req(this.st(s,'readonly').get(id))},
+ put(s,o){return this.req(this.st(s,'readwrite').put(o))}, del(s,id){return this.req(this.st(s,'readwrite').delete(id))},
+ clear(s){return this.req(this.st(s,'readwrite').clear())}};
+async function load(){for(const s of ['accounts','sales','expenses'])S[s]=await DB.all(s)}
+
+/* ===== เครื่องมือทั่วไป ===== */
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2000)}
+const accName=id=>{const a=S.accounts.find(x=>x.id===id);return a?a.name+(a.last4?' ••'+a.last4:''):'บัญชี(ลบแล้ว)'};
+const catOpts=sel=>Object.entries(CATS).map(([k,c])=>`<option value="${k}" ${k===sel?'selected':''}>${c.n}</option>`).join('');
+const itemsDL=()=>`<datalist id="items">${[...new Set(S.expenses.map(e=>e.item))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="units">${UNITS.map(u=>`<option value="${u}">`).join('')}</datalist>`;
+const kpi=(l,v,c)=>`<div class="kpi"><small>${l}</small><b class="${c?(v>=0?'pos':'neg'):''}">${fm(v)}</b></div>`;
+const li=(l,v,x='')=>`<div class="li"><span>${l}</span><span>${fm(v)}${x}</span></div>`;
+function range(p){const t=today();if(p==='day')return[t,t];if(p==='month')return[t.slice(0,7)+'-01',t.slice(0,7)+'-31'];return[t.slice(0,4)+'-01-01',t.slice(0,4)+'-12-31']}
+function compress(file,max=1600,q=.82){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};im.onerror=rej;im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
+function showImg(src){const m=document.createElement('div');m.className='modal';m.innerHTML=`<img src="${src}">`;m.onclick=()=>m.remove();document.body.appendChild(m)}
+async function showSlip(id){const s=await DB.get('slips',id);if(s)showImg(s.img)}
+function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const toCSV=rows=>'\ufeff'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+async function delItem(s,id){if(!confirm('ลบรายการนี้?'))return;const e=s==='expenses'&&S.expenses.find(x=>x.id===id);await DB.del(s,id);if(e&&e.slipId&&!S.expenses.some(x=>x.id!==id&&x.slipId===e.slipId))await DB.del('slips',e.slipId);await load();toast('ลบแล้ว');views[cur]()}
+
+/* ===== สรุปตัวเลข ===== */
+function summary(f,t){const r={cash:0,tr:0,biz:0,mat:0,pers:0,byCat:{},byAcc:{}};
+ S.sales.filter(s=>s.date>=f&&s.date<=t).forEach(s=>{r.cash+=+s.cash||0;(s.transfers||[]).forEach(x=>{r.tr+=+x.amount;r.byAcc[x.accountId]=(r.byAcc[x.accountId]||0)+ +x.amount})});
+ S.expenses.filter(e=>e.date>=f&&e.date<=t).forEach(e=>{const a=+e.amount||0;r.byCat[e.cat]=(r.byCat[e.cat]||0)+a;if(CATS[e.cat]?.biz){r.biz+=a;if(e.cat==='material')r.mat+=a}else r.pers+=a});
+ r.total=r.cash+r.tr;r.profit=r.total-r.biz;r.left=r.profit-r.pers;return r}
+
+/* ===== หน้า: ภาพรวม ===== */
+function home(){const p=UI.period,[f,t]=range(p),r=summary(f,t);
+ V.innerHTML=`<div class="seg">${[['day','วันนี้'],['month','เดือนนี้'],['year','ปีนี้']].map(([k,n])=>`<button class="${p===k?'on':''}" onclick="UI.period='${k}';home()">${n}</button>`).join('')}</div>
+ <div class="kpis">${kpi('ยอดขายรวม',r.total)}${kpi('รายจ่ายร้าน',r.biz)}${kpi('กำไรร้าน',r.profit,1)}${kpi('เหลือหลังหักส่วนตัว',r.left,1)}</div>
+ <div class="card"><h3>💰 เงินเข้า</h3>${li('เงินสด',r.cash)}${Object.entries(r.byAcc).map(([id,v])=>li('โอน: '+esc(accName(id)),v)).join('')}${li('<b>รวม</b>',r.total)}</div>
+ <div class="card"><h3>🧾 รายจ่ายตามหมวด</h3>${Object.keys(CATS).filter(k=>r.byCat[k]).map(k=>li(CATS[k].n,r.byCat[k])).join('')||'<p class="note">ยังไม่มีรายจ่าย</p>'}</div>
+ <div class="card"><h3>📌 สรุปแบบเข้าใจง่าย</h3><p>ขายได้ ${fm(r.total)} − ต้นทุนร้าน ${fm(r.biz)} = <b class="${r.profit>=0?'pos':'neg'}">กำไร ${fm(r.profit)}</b></p>
+ <p>กำไร − ใช้ส่วนตัว ${fm(r.pers)} = <b class="${r.left>=0?'pos':'neg'}">เหลือเก็บ ${fm(r.left)}</b></p>
+ ${r.total?`<p class="note">อัตรากำไร ${(r.profit/r.total*100).toFixed(1)}% · ต้นทุนวัตถุดิบ ${(r.mat/r.total*100).toFixed(1)}% ของยอดขาย</p>`:''}</div>`}
+
+/* ===== หน้า: ยอดขาย ===== */
+function sales(){const[f,t]=range('month');const list=S.sales.filter(s=>s.date>=f&&s.date<=t).sort((a,b)=>b.date.localeCompare(a.date));
+ V.innerHTML=`<div class="card"><h3>บันทึกยอดขาย</h3>
+ <label>วันที่<input type="date" id="sd" value="${today()}"></label>
+ <label>เงินสด (บาท)<input type="number" inputmode="decimal" id="scash" placeholder="0"></label>
+ <div id="trs"></div>${S.accounts.length?'':'<p class="note">⚠️ ยังไม่มีบัญชีรับโอน เพิ่มได้ที่หน้า ตั้งค่า</p>'}
+ <button class="btn2" onclick="addTr()">+ เพิ่มยอดโอน</button>
+ <label>หมายเหตุ<input id="snote"></label>
+ <button class="btn" onclick="saveSale()">บันทึก</button></div>
+ <div class="card"><h3>ยอดขายเดือนนี้</h3>${list.map(s=>{const tr=(s.transfers||[]).reduce((a,x)=>a+ +x.amount,0);return`<div class="li"><div>${thDate(s.date)}<small>สด ${fm(s.cash)} · โอน ${fm(tr)}${s.note?' · '+esc(s.note):''}</small></div><div style="white-space:nowrap"><b>${fm(+s.cash+tr)}</b> <button class="x" onclick="delItem('sales','${s.id}')">🗑</button></div></div>`}).join('')||'<p class="note">ยังไม่มีข้อมูล</p>'}</div>`;
+ if(S.accounts.length)addTr()}
+function addTr(){if(!S.accounts.length)return alert('กรุณาเพิ่มบัญชีรับโอนที่หน้า ตั้งค่า ก่อน');const d=document.createElement('div');d.className='row2';
+ d.innerHTML=`<select class="tracc" style="flex:1.3">${S.accounts.map(a=>`<option value="${a.id}">${esc(accName(a.id))}</option>`).join('')}</select><input type="number" inputmode="decimal" class="tramt" placeholder="ยอดโอน" style="flex:1"><button class="x" onclick="this.parentNode.remove()">✕</button>`;$('#trs').appendChild(d)}
+async function saveSale(){const cash=+$('#scash').value||0;const transfers=[...document.querySelectorAll('#trs .row2')].map(r=>({accountId:r.querySelector('.tracc').value,amount:+r.querySelector('.tramt').value||0})).filter(t=>t.amount>0);
+ if(!cash&&!transfers.length)return toast('ยังไม่ได้ใส่ยอด');await DB.put('sales',{id:uid(),date:$('#sd').value,cash,transfers,note:$('#snote').value});await load();toast('บันทึกแล้ว');sales()}
+
+/* ===== หน้า: รายจ่าย ===== */
+function expense(){const[f,t]=range('month');const list=S.expenses.filter(e=>e.date>=f&&e.date<=t).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));const r=summary(f,t);
+ V.innerHTML=`<div class="card"><button class="btn big" onclick="$('#scan1').click()">📷 ถ่ายสลิป → กรอกให้อัตโนมัติ</button>
+ <button class="btn2" onclick="$('#scan2').click()">🖼 เลือกรูปสลิปจากอัลบั้ม</button>
+ <input type="file" id="scan1" accept="image/*" capture="environment" hidden onchange="this.files[0]&&scanSlip(this.files[0])">
+ <input type="file" id="scan2" accept="image/*" hidden onchange="this.files[0]&&scanSlip(this.files[0])"></div>
+ <div class="card"><h3>บันทึกรายจ่ายเอง</h3>
+ <label>วันที่<input type="date" id="ed" value="${today()}"></label>
+ <label>หมวด<select id="ec" onchange="$('#qb').style.display=this.value==='material'?'':'none'">${catOpts('material')}</select></label>
+ <label>รายการ<input id="ei" list="items" placeholder="เช่น หมูสับ, น้ำมันพืช"></label>
+ <div id="qb" class="grid2"><label>จำนวน<input type="number" inputmode="decimal" id="eq" value="1"></label><label>หน่วย<input id="eu" list="units" placeholder="กก."></label></div>
+ <label>จำนวนเงินรวม (บาท)<input type="number" inputmode="decimal" id="ea"></label>
+ <label>แนบรูปสลิป (ถ้ามี)<input type="file" id="ef" accept="image/*"></label>
+ <button class="btn" onclick="saveExp()">บันทึก</button></div>
+ <div class="card"><h3>รายจ่ายเดือนนี้</h3><p class="note">ร้าน ${fm(r.biz)} · ส่วนตัว ${fm(r.pers)}</p>
+ ${list.map(e=>`<div class="li"><div>${esc(e.item)} ${CATS[e.cat]?.biz?'':'<span class="tag">ส่วนตัว</span>'}<small>${thDate(e.date)} · ${CATS[e.cat]?.n||''}${e.cat==='material'&&e.unit?` · ${e.qty} ${esc(e.unit)} @${fm(e.amount/e.qty)}`:''}</small></div>
+ <div style="white-space:nowrap"><b>${fm(e.amount)}</b>${e.slipId?` <button class="x" style="background:#e0f2fe" onclick="showSlip('${e.slipId}')">🖼</button>`:''} <button class="x" onclick="delItem('expenses','${e.id}')">🗑</button></div></div>`).join('')||'<p class="note">ยังไม่มีข้อมูล</p>'}</div>`+itemsDL()}
+async function saveExp(){const amount=+$('#ea').value;if(!amount)return toast('ใส่จำนวนเงิน');const cat=$('#ec').value,date=$('#ed').value;let slipId=null;const f=$('#ef').files[0];
+ if(f){slipId=uid();await DB.put('slips',{id:slipId,date,img:await compress(f)})}
+ await DB.put('expenses',{id:uid(),date,cat,item:$('#ei').value.trim()||CATS[cat].n,qty:cat==='material'?(+$('#eq').value||1):1,unit:cat==='material'?$('#eu').value.trim():'',amount,slipId});
+ await load();toast('บันทึกแล้ว');expense()}
+
+/* ===== สแกนสลิป (OCR) ===== */
+function prepOCR(src){return new Promise(r=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+ for(let i=0;i<p.length;i+=4){let g=.299*p[i]+.587*p[i+1]+.114*p[i+2];g=g>165?255:g<85?0:(g-85)*255/80;p[i]=p[i+1]=p[i+2]=g}x.putImageData(d,0,0);r(c.toDataURL('image/jpeg',.92))};im.src=src})}
+function guessCat(l){if(/น้ำมัน(?!พืช|หอย|งา|ปาล์ม)|ดีเซล|เบนซิน|แก๊สโซฮอล์|gasohol|diesel|E20|B7/i.test(l))return'fuel';if(/แก๊ส|lpg/i.test(l))return'gas';if(/ไฟฟ้า|ประปา|ค่าน้ำ/i.test(l))return'utility';return'material'}
+function parseSlip(text){const known=[...new Set(S.expenses.map(e=>e.item))].sort((a,b)=>b.length-a.length);
+ const skip=/ทอน|change|เงินสด|cash|vat|ภาษี|ส่วนลด|discount|บัตร|card|โทร|tel|เลขที่|tax|ใบเสร็จ|receipt|สมาชิก|member|แต้ม|point|qr|พร้อมเพย์|วันที่|date|เวลา/i;
+ const items=[];let total=0,date='';
+ text.split('\n').forEach(raw=>{const l=raw.replace(/\s+/g,' ').trim();if(!l)return;
+  const dm=l.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(dm&&!date){let[,dd,mm,yy]=dm.map(Number);if(yy<100)yy+=yy>50?1957:2000;if(yy>2400)yy-=543;if(mm>=1&&mm<=12&&dd>=1&&dd<=31)date=`${yy}-${pad(mm)}-${pad(dd)}`}
+  const nm=l.match(/(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2}|\d+)\s*(?:บาท|฿|THB)?\s*$/i);if(!nm)return;
+  const amt=parseFloat(nm[1].replace(/,/g,''));
+  if(/รวม|total|สุทธิ|net/i.test(l)){if(amt>total)total=amt;return}
+  if(skip.test(l)||!(amt>0)||amt>100000)return;
+  let name=l.slice(0,nm.index).trim();if(!/[ก-๙a-z]/i.test(name))return;
+  let qty=1,unit='';const qm=name.match(/(\d+(?:\.\d+)?)\s*(กก\.?|กิโล(?:กรัม)?|kg|กรัม|ถุง|แพ็ค|แพค|ขวด|ฟอง|แผง|ชิ้น|ลัง|กล่อง|ลิตร|ห่อ|มัด|ถัง)/i);
+  if(qm){qty=+qm[1];unit=qm[2]}else{const xm=name.match(/[x×@*]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*[x×]/i);if(xm)qty=+(xm[1]||xm[2])}
+  name=name.replace(/^[\d\s.\-#:]+/,'').replace(/\s+[\d.,]+\s*$/,'').trim();
+  const k=known.find(k=>k.length>1&&name.includes(k));if(k)name=k;
+  items.push({name,qty,unit,amount:amt,cat:guessCat(l)})});
+ return{items,total,date}}
+async function scanSlip(file){const img=await compress(file,1600,.82);
+ V.innerHTML=`<div class="card"><h3>⏳ กำลังอ่านสลิป...</h3><img src="${img}" class="prev"><p id="ocrp" class="note">กำลังเตรียมระบบอ่านภาษาไทย (ครั้งแรกต้องต่อเน็ต ใช้เวลาประมาณ 1–2 นาที)</p></div>`;
+ let text='';try{if(typeof Tesseract==='undefined')throw 0;
+  const r=await Tesseract.recognize(await prepOCR(img),'tha+eng',{logger:m=>{const p=$('#ocrp');if(p&&m.status==='recognizing text')p.textContent='กำลังอ่านตัวอักษร '+Math.round(m.progress*100)+'%'}});text=r.data.text}
+ catch(e){toast('อ่านอัตโนมัติไม่สำเร็จ กรุณากรอกเอง')}
+ const p=parseSlip(text);SCAN={img,text,date:p.date||today(),total:p.total,items:p.items.length?p.items:[{name:'',qty:1,unit:'',amount:0,cat:'material'}]};scanReview()}
+const scanRow=(it,i)=>`<div class="irow" data-i="${i}"><div class="row2"><input class="sn" list="items" value="${esc(it.name)}" placeholder="ชื่อรายการ"><button class="x" onclick="syncScan();SCAN.items.splice(${i},1);scanReview()">✕</button></div>
+ <div class="row2 note"><span style="flex:1">จำนวน</span><span style="flex:1">หน่วย</span><span style="flex:1.4">ราคารวม</span></div>
+ <div class="row2"><input class="sq" type="number" inputmode="decimal" value="${it.qty}" style="flex:1"><input class="su" list="units" value="${esc(it.unit)}" style="flex:1"><input class="sa" type="number" inputmode="decimal" value="${it.amount}" oninput="sumScan()" style="flex:1.4"></div>
+ <select class="sc" style="margin-top:6px">${catOpts(it.cat)}</select></div>`;
+function scanReview(){const s=SCAN;
+ V.innerHTML=`<div class="card"><h3>ตรวจสอบรายการจากสลิป</h3><img src="${s.img}" class="prev" onclick="showImg(SCAN.img)">
+ <label>วันที่<input type="date" id="scd" value="${s.date}"></label>
+ <p class="note">อ่านได้ ${s.items.length} รายการ — กรุณาตรวจแก้ก่อนบันทึก${s.total?` · ยอดรวมในสลิป <b>${fm(s.total)}</b>`:''}</p>
+ <div id="srows">${s.items.map(scanRow).join('')}</div>
+ <button class="btn2" onclick="syncScan();SCAN.items.push({name:'',qty:1,unit:'',amount:0,cat:'material'});scanReview()">+ เพิ่มรายการ</button>
+ <p>รวมที่จะบันทึก: <b id="ssum"></b></p>
+ <button class="btn" onclick="saveScan()">✅ บันทึกทั้งหมด</button><button class="btn2" onclick="SCAN=null;expense()">ยกเลิก</button>
+ <details class="note" style="margin-top:10px"><summary>ข้อความที่ระบบอ่านได้</summary><pre style="white-space:pre-wrap">${esc(s.text)}</pre></details></div>`+itemsDL();sumScan()}
+function syncScan(){document.querySelectorAll('#srows .irow').forEach(r=>{const it=SCAN.items[r.dataset.i];it.name=r.querySelector('.sn').value;it.qty=+r.querySelector('.sq').value||1;it.unit=r.querySelector('.su').value;it.amount=+r.querySelector('.sa').value||0;it.cat=r.querySelector('.sc').value});const d=$('#scd');if(d)SCAN.date=d.value}
+function sumScan(){let s=0;document.querySelectorAll('#srows .sa').forEach(i=>s+=+i.value||0);$('#ssum').textContent=fm(s)}
+async function saveScan(){syncScan();const items=SCAN.items.filter(i=>i.amount>0);if(!items.length)return toast('ไม่มีรายการ');const date=SCAN.date,slipId=uid();
+ await DB.put('slips',{id:slipId,date,img:SCAN.img});
+ for(const i of items)await DB.put('expenses',{id:uid(),date,cat:i.cat,item:i.name.trim()||CATS[i.cat].n,qty:i.qty,unit:i.unit,amount:i.amount,slipId});
+ await load();SCAN=null;toast('บันทึก '+items.length+' รายการ');expense()}
+
+/* ===== หน้า: ราคาวัตถุดิบ + เงินเฟ้อ ===== */
+const CH={};
+function drawChart(id,labels,data,label){if(typeof Chart==='undefined')return;CH[id]?.destroy();CH[id]=new Chart(document.getElementById(id),{type:'line',data:{labels,datasets:[{label,data,borderColor:'#0f766e',backgroundColor:'#0f766e22',fill:true,tension:.3}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:false}}}})}
+function isoWeek(s){const d=new Date(s+'T00:00:00'),t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=t.getUTCFullYear();return y+'-W'+pad(Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7))}
+const keyOf=(d,g)=>g==='day'?d:g==='month'?d.slice(0,7):g==='year'?d.slice(0,4):isoWeek(d);
+const matNames=()=>[...new Set(S.expenses.filter(e=>e.cat==='material'&&e.item).map(e=>e.item))].sort((a,b)=>a.localeCompare(b,'th'));
+function series(item,g){const m={};S.expenses.filter(e=>e.cat==='material'&&e.item===item&&e.qty>0).forEach(e=>{const k=keyOf(e.date,g);const o=m[k]||(m[k]={k,amt:0,qty:0,unit:e.unit});o.amt+= +e.amount;o.qty+= +e.qty});
+ return Object.values(m).sort((a,b)=>a.k.localeCompare(b.k)).map(p=>({...p,avg:p.amt/p.qty}))}
+function growth(pts){const xs=pts.map(p=>p.x),ys=pts.map(p=>Math.log(p.y)),mx=avg(xs),my=avg(ys);let n=0,d=0;xs.forEach((x,i)=>{n+=(x-mx)*(ys[i]-my);d+=(x-mx)**2});return d?Math.exp(n/d)-1:0}
+function forecast(item){const m=series(item,'month'),d=series(item,'day');if(d.length<2)return null;let g,basis;
+ if(m.length>=3){g=growth(m.map(p=>({x:mIdx(p.k),y:p.avg})));basis=`คำนวณแนวโน้มจาก ${m.length} เดือน`}
+ else{const days=(new Date(d.at(-1).k)-new Date(d[0].k))/864e5;if(days<14)return{few:1};g=Math.pow(d.at(-1).avg/d[0].avg,30.44/days)-1;basis=`คำนวณจากการซื้อ ${d.length} วัน (ข้อมูลยังน้อย ความแม่นยำต่ำ)`}
+ const last=d.at(-1).avg;return{g,yr:Math.pow(1+g,12)-1,last,unit:d.at(-1).unit,basis,f:[1,3,6,12].map(n=>[n,last*Math.pow(1+g,n)])}}
+function fcHTML(f){if(!f)return'<p class="note">ต้องมีข้อมูลการซื้ออย่างน้อย 2 ครั้ง</p>';if(f.few)return'<p class="note">ต้องมีข้อมูลห่างกันอย่างน้อย 2 สัปดาห์</p>';
+ return`<p>แนวโน้ม: <b class="${f.yr>0?'neg':'pos'}">${f.yr>0?'ขึ้น':'ลง'} ${(Math.abs(f.yr)*100).toFixed(1)}% ต่อปี</b> (${(f.g*100).toFixed(2)}% ต่อเดือน)</p>
+ <table><tr><th>อีก</th><th>ราคาคาดการณ์ / ${esc(f.unit||'หน่วย')}</th></tr>${f.f.map(([n,v])=>`<tr><td>${n} เดือน</td><td>${fm(v)}</td></tr>`).join('')}</table>
+ <p class="note">${f.basis} · เป็นการประมาณจากแนวโน้มที่ผ่านมา ไม่ใช่ราคาที่รับประกัน</p>`}
+function price(){const names=matNames();
+ if(!names.length){V.innerHTML='<div class="card"><h3>📈 ราคาวัตถุดิบ</h3><p class="note">ยังไม่มีข้อมูล ให้บันทึกรายจ่ายหมวด "วัตถุดิบหลัก" พร้อมจำนวนและหน่วยก่อน</p></div>';return}
+ if(!names.includes(UI.item))UI.item=names[0];const ser=series(UI.item,UI.gran);
+ V.innerHTML=`<div class="card"><h3>📈 ราคาวัตถุดิบ (ราคาเฉลี่ยต่อหน่วย)</h3>
+ <select onchange="UI.item=this.value;price()">${names.map(n=>`<option ${n===UI.item?'selected':''}>${esc(n)}</option>`).join('')}</select>
+ <div class="seg" style="margin-top:8px">${[['day','วัน'],['week','สัปดาห์'],['month','เดือน'],['year','ปี']].map(([k,n])=>`<button class="${UI.gran===k?'on':''}" onclick="UI.gran='${k}';price()">${n}</button>`).join('')}</div>
+ <canvas id="pc" height="220"></canvas>
+ <div class="scroll"><table><tr><th>ช่วง</th><th>ราคา/หน่วย</th><th>เทียบช่วงก่อน</th><th>ปริมาณซื้อ</th></tr>
+ ${ser.map((p,i)=>{const c=i?(p.avg/ser[i-1].avg-1)*100:null;return`<tr><td>${p.k}</td><td>${fm(p.avg)}</td><td class="${c>0?'neg':c<0?'pos':''}">${c===null?'-':Math.abs(c)<.05?'0%':(c>0?'▲':'▼')+Math.abs(c).toFixed(1)+'%'}</td><td>${+p.qty.toFixed(2)} ${esc(p.unit)}</td></tr>`}).reverse().join('')}</table></div>
+ <p class="note">💡 ใช้หน่วยเดียวกันทุกครั้งกับวัตถุดิบเดียวกัน (เช่น กก.) เพื่อให้เปรียบเทียบได้ถูกต้อง</p></div>
+ <div class="card"><h3>🔮 คาดการณ์ราคา ${esc(UI.item)}</h3>${fcHTML(forecast(UI.item))}</div>
+ <div class="card"><h3>🧺 ดัชนีเงินเฟ้อวัตถุดิบของร้าน</h3><canvas id="bc" height="200"></canvas><div id="binfo"></div></div>`;
+ drawChart('pc',ser.map(p=>p.k),ser.map(p=>+p.avg.toFixed(2)),'ราคา/หน่วย');basket(names)}
+function basket(names){const per={};names.forEach(n=>{const s=series(n,'month');if(!s.length)return;const b=s[0].avg;s.forEach(p=>(per[p.k]=per[p.k]||[]).push(p.avg/b*100))});const ks=Object.keys(per).sort();
+ const rank=names.map(n=>[n,forecast(n)]).filter(([,f])=>f&&!f.few).sort((a,b)=>b[1].yr-a[1].yr);
+ const tbl=rank.length?`<h4>วัตถุดิบที่ราคาขึ้นเร็วที่สุด</h4><table><tr><th>รายการ</th><th>ล่าสุด</th><th>แนวโน้ม/ปี</th></tr>${rank.map(([n,f])=>`<tr><td>${esc(n)}</td><td>${fm(f.last)}</td><td class="${f.yr>0?'neg':'pos'}">${(f.yr*100).toFixed(1)}%</td></tr>`).join('')}</table>`:'';
+ if(ks.length<2){$('#binfo').innerHTML='<p class="note">ต้องมีข้อมูลอย่างน้อย 2 เดือน</p>'+tbl;return}
+ const idx=ks.map(k=>avg(per[k]));drawChart('bc',ks,idx.map(v=>+v.toFixed(1)),'ดัชนี');const yr=Math.pow(1+growth(ks.map((k,i)=>({x:mIdx(k),y:idx[i]}))),12)-1;
+ $('#binfo').innerHTML=`<p>ดัชนีล่าสุด <b>${idx.at(-1).toFixed(1)}</b> (เดือนแรก = 100)</p><p>เงินเฟ้อวัตถุดิบของร้าน ≈ <b class="${yr>0?'neg':'pos'}">${(yr*100).toFixed(1)}% ต่อปี</b></p><p class="note">ถ้าต้นทุนขึ้นเร็วกว่ายอดขาย ควรพิจารณาปรับราคา ปรับขนาด หรือหาแหล่งซื้อใหม่</p>`+tbl}
+
+/* ===== หน้า: รายงาน / ภาษี / กู้เงิน ===== */
+function pit(net){const b=[[150000,0],[300000,.05],[500000,.1],[750000,.15],[1000000,.2],[2000000,.25],[5000000,.3],[Infinity,.35]];let t=0,p=0;for(const[c,r]of b){if(net>p)t+=(Math.min(net,c)-p)*r;p=c}return t}
+function taxOf(I,exp,ded){const net=Math.max(0,I-exp-ded);let tax=pit(net);if(I>=120000){const m=I*.005;if(m>5000)tax=Math.max(tax,m)}return{net,tax}}
+function calcTax(){const I=UI.Y.total,act=UI.Y.biz,ded=60000+(+$('#ded').value||0),A=taxOf(I,I*.6,ded),B=taxOf(I,act,ded);
+ $('#taxOut').innerHTML=`<div class="scroll"><table><tr><th></th><th>หักเหมา 60%</th><th>หักตามจริง</th></tr>
+ <tr><td>เงินได้ 40(8)</td><td>${fm(I)}</td><td>${fm(I)}</td></tr><tr><td>หักค่าใช้จ่าย</td><td>${fm(I*.6)}</td><td>${fm(act)}</td></tr>
+ <tr><td>ลดหย่อน</td><td>${fm(ded)}</td><td>${fm(ded)}</td></tr><tr><td>เงินได้สุทธิ</td><td>${fm(A.net)}</td><td>${fm(B.net)}</td></tr>
+ <tr><td><b>ภาษีโดยประมาณ</b></td><td><b>${fm(A.tax)}</b></td><td><b>${fm(B.tax)}</b></td></tr></table></div>
+ <p>👉 แบบที่เสียภาษีน้อยกว่า: <b>${A.tax<=B.tax?'หักเหมา 60%':'หักตามจริง (ต้องมีหลักฐาน/สลิปครบ)'}</b></p>`}
+function report(){const years=[...new Set([...S.sales,...S.expenses].map(x=>x.date.slice(0,4)))].sort().reverse();if(!years.length)years.push(today().slice(0,4));if(!years.includes(UI.year))UI.year=years[0];
+ const y=UI.year,months=TM.map((_,i)=>{const m=y+'-'+pad(i+1);return{m,...summary(m+'-01',m+'-31')}}),Y=summary(y+'-01-01',y+'-12-31'),H1=summary(y+'-01-01',y+'-06-30');UI.Y=Y;
+ const act=months.filter(m=>m.total||m.biz),n=act.length||1,best=act.reduce((a,b)=>b.total>a.total?b:a,act[0]),worst=act.reduce((a,b)=>b.total<a.total?b:a,act[0]);
+ V.innerHTML=`<div class="card noprint"><select onchange="UI.year=this.value;report()">${years.map(v=>`<option value="${v}" ${v===y?'selected':''}>ปี ${+v+543}</option>`).join('')}</select>
+ <div class="grid2"><button class="btn" onclick="window.print()">🖨 พิมพ์ / PDF</button><button class="btn" onclick="slipsPrint()">🧾 พิมพ์สลิปทั้งปี</button>
+ <button class="btn2" onclick="exportCashbook()">รายงานรับ-จ่าย (Excel)</button><button class="btn2" onclick="exportAll()">ข้อมูลทั้งหมด (Excel)</button></div></div>
+ <div class="card"><h3>${esc(CFG.shop||'ร้านค้า')} — งบกำไรขาดทุน ปี ${+y+543}</h3><p class="note">เจ้าของ: ${esc(CFG.owner||'-')} · จัดทำเมื่อ ${thDate(today())}</p>
+ <div class="scroll"><table><tr><th>เดือน</th><th>เงินสด</th><th>โอน</th><th>รายได้</th><th>วัตถุดิบ</th><th>ค่าใช้จ่ายอื่น</th><th>กำไร</th><th>ส่วนตัว</th></tr>
+ ${months.map((m,i)=>`<tr><td>${TM[i]}</td><td>${fm(m.cash)}</td><td>${fm(m.tr)}</td><td>${fm(m.total)}</td><td>${fm(m.mat)}</td><td>${fm(m.biz-m.mat)}</td><td class="${m.profit<0?'neg':''}">${fm(m.profit)}</td><td>${fm(m.pers)}</td></tr>`).join('')}
+ <tr style="font-weight:700"><td>รวม</td><td>${fm(Y.cash)}</td><td>${fm(Y.tr)}</td><td>${fm(Y.total)}</td><td>${fm(Y.mat)}</td><td>${fm(Y.biz-Y.mat)}</td><td>${fm(Y.profit)}</td><td>${fm(Y.pers)}</td></tr></table></div></div>
+ <div class="card"><h3>🏛 ประมาณภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด.90)</h3>
+ <p class="note">รายได้ ม.ค.–มิ.ย. สำหรับยื่น ภ.ง.ด.94 (ภายใน 30 ก.ย.): <b>${fm(H1.total)}</b> · ภ.ง.ด.90 ยื่นภายใน 31 มี.ค. ของปีถัดไป</p>
+ <label>ลดหย่อนอื่นนอกจากส่วนตัว 60,000 (ประกันสังคม ประกันชีวิต บุตร ฯลฯ)<input type="number" inputmode="decimal" id="ded" value="0" oninput="calcTax()"></label>
+ <div id="taxOut"></div>${Y.total>1800000?'<p class="neg">⚠️ รายได้เกิน 1.8 ล้านบาทต่อปี ต้องจดทะเบียนภาษีมูลค่าเพิ่ม (VAT)</p>':''}
+ <p class="note">เป็นการประมาณเบื้องต้น ควรตรวจสอบกับสรรพากรพื้นที่หรือนักบัญชีอีกครั้ง · ค่าใช้จ่ายส่วนตัวไม่นำมาหัก</p></div>
+ <div class="card"><h3>🏦 สรุปสำหรับยื่นกู้ธนาคาร</h3>
+ ${li('ยอดขายเฉลี่ยต่อเดือน',Y.total/n)}${li('กำไรเฉลี่ยต่อเดือน',Y.profit/n)}${li('ค่าใช้จ่ายส่วนตัวเฉลี่ยต่อเดือน',Y.pers/n)}${li('เงินเหลือเฉลี่ยต่อเดือน',Y.left/n)}
+ ${best?li('เดือนที่ขายดีที่สุด',best.total,' ('+TM[+best.m.slice(5)-1]+')')+li('เดือนที่ขายน้อยที่สุด',worst.total,' ('+TM[+worst.m.slice(5)-1]+')'):''}
+ <p>สัดส่วนรายได้ที่ผ่านบัญชีธนาคาร: <b>${Y.total?(Y.tr/Y.total*100).toFixed(1):0}%</b> · มีข้อมูล ${act.length} เดือน</p>
+ <h4>ยอดโอนเข้าแต่ละบัญชี (ควรตรงกับ Statement)</h4>${Object.entries(Y.byAcc).map(([id,v])=>li(esc(accName(id)),v)).join('')||'<p class="note">-</p>'}
+ <p class="note">💡 ธนาคารเชื่อ Statement มากกว่าเงินสด ควรนำเงินสดฝากเข้าบัญชีร้านสม่ำเสมอ ใช้บัญชีเดียวสำหรับธุรกิจ แล้วยื่นพร้อม Statement 6–12 เดือนและหลักฐานการยื่นภาษี</p></div>`;calcTax()}
+function exportCashbook(){const y=UI.year,ev=[];
+ S.sales.filter(s=>s.date.startsWith(y)).forEach(s=>{if(+s.cash)ev.push([s.date,'ขายสินค้า (เงินสด)',+s.cash,'','']);(s.transfers||[]).forEach(t=>ev.push([s.date,'ขายสินค้า (โอนเข้า '+accName(t.accountId)+')',+t.amount,'','']))});
+ S.expenses.filter(e=>e.date.startsWith(y)&&CATS[e.cat]?.biz).forEach(e=>ev.push([e.date,CATS[e.cat].n+': '+e.item+(e.cat==='material'&&e.unit?` ${e.qty} ${e.unit}`:''),'',+e.amount,e.slipId?'มีสลิป':'']));
+ ev.sort((a,b)=>a[0].localeCompare(b[0]));const inc=ev.reduce((a,r)=>a+(r[2]||0),0),exp=ev.reduce((a,r)=>a+(r[3]||0),0);
+ download(`รายงานเงินสดรับ-จ่าย-${+y+543}.csv`,toCSV([[`รายงานเงินสดรับ-จ่าย ${CFG.shop||''} ปี ${+y+543}`],[`ชื่อผู้มีเงินได้: ${CFG.owner||''}`],[],['วันที่','รายการ','รายรับ','รายจ่าย','หลักฐาน'],...ev.map(r=>[thDate(r[0]),...r.slice(1)]),['รวม','',inc,exp,''],['กำไรสุทธิ','',inc-exp,'','']]),'text/csv;charset=utf-8')}
+function exportAll(){const rows=[];
+ S.sales.forEach(s=>{if(+s.cash)rows.push([s.date,'รายรับ','ขาย','ยอดขาย','','','','เงินสด',s.cash,'']);(s.transfers||[]).forEach(t=>rows.push([s.date,'รายรับ','ขาย','ยอดขาย','','','','โอน: '+accName(t.accountId),t.amount,'']))});
+ S.expenses.forEach(e=>rows.push([e.date,CATS[e.cat]?.biz?'รายจ่ายร้าน':'รายจ่ายส่วนตัว',CATS[e.cat]?.n||e.cat,e.item,e.qty,e.unit,(e.amount/(e.qty||1)).toFixed(2),'',e.amount,e.slipId?'มี':'']));
+ rows.sort((a,b)=>a[0].localeCompare(b[0]));download(`ข้อมูลทั้งหมด-${today()}.csv`,toCSV([['วันที่','ประเภท','หมวด','รายการ','จำนวน','หน่วย','ราคา/หน่วย','ช่องทาง','จำนวนเงิน','สลิป'],...rows]),'text/csv;charset=utf-8')}
+async function slipsPrint(){const y=UI.year,sl=(await DB.all('slips')).filter(s=>s.date.startsWith(y)).sort((a,b)=>a.date.localeCompare(b.date));
+ V.innerHTML=`<div class="card noprint"><button class="btn" onclick="window.print()">🖨 พิมพ์ / บันทึก PDF</button><button class="btn2" onclick="report()">← กลับ</button></div>
+ <div class="card"><h3>หลักฐานการจ่ายเงิน ปี ${+y+543} — ${esc(CFG.shop)}</h3><p>จำนวน ${sl.length} ใบ</p></div>`+
+ sl.map(s=>{const its=S.expenses.filter(e=>e.slipId===s.id);return`<div class="card"><b>${thDate(s.date)}</b> · รวม ${fm(its.reduce((a,e)=>a+ +e.amount,0))}<div class="note">${its.map(e=>esc(e.item)+' '+fm(e.amount)).join(', ')}</div><img src="${s.img}" style="max-width:100%;max-height:480px;display:block;margin-top:6px"></div>`}).join('')}
+
+/* ===== หน้า: ตั้งค่า ===== */
+function settings(){V.innerHTML=`<div class="card"><h3>ข้อมูลร้าน</h3><label>ชื่อร้าน<input id="shop" value="${esc(CFG.shop)}"></label><label>ชื่อเจ้าของ (ผู้มีเงินได้)<input id="owner" value="${esc(CFG.owner)}"></label>
+ <button class="btn" onclick="CFG.shop=$('#shop').value;CFG.owner=$('#owner').value;saveCFG();$('#title').textContent=CFG.shop||'บัญชีร้าน';toast('บันทึกแล้ว')">บันทึก</button></div>
+ <div class="card"><h3>🏦 บัญชีรับโอน</h3><p class="note">ไม่ต้องใส่เลขบัญชีเต็ม ใช้ชื่อเล่น หรือเลข 4 ตัวท้ายก็พอ</p>
+ ${S.accounts.map(a=>`<div class="li"><span>${esc(accName(a.id))}</span><button class="x" onclick="delItem('accounts','${a.id}')">🗑</button></div>`).join('')}
+ <label>ชื่อบัญชี<input id="an" placeholder="เช่น กสิกร-ร้าน, พร้อมเพย์แม่"></label><label>เลข 4 ตัวท้าย (ไม่บังคับ)<input id="a4" inputmode="numeric" maxlength="4" placeholder="1234"></label>
+ <button class="btn" onclick="addAcc()">+ เพิ่มบัญชี</button></div>
+ <div class="card"><h3>💾 สำรองข้อมูล</h3><p class="note">ข้อมูลเก็บอยู่ในเครื่องนี้เท่านั้น ควรสำรองทุกสัปดาห์ (ไฟล์รวมรูปสลิปแล้ว) แล้วเก็บไว้ใน Google Drive, iCloud หรือ LINE Keep</p>
+ <button class="btn" onclick="backup()">ดาวน์โหลดไฟล์สำรอง</button><button class="btn2" onclick="$('#rf').click()">กู้คืนจากไฟล์</button>
+ <input type="file" id="rf" accept=".json,application/json" hidden onchange="restore(this.files[0])"></div>`}
+async function addAcc(){const name=$('#an').value.trim(),l4=$('#a4').value.trim();if(!name)return toast('ใส่ชื่อบัญชี');if(l4&&!/^\d{4}$/.test(l4))return toast('เลขท้ายต้องเป็นตัวเลข 4 หลัก');
+ await DB.put('accounts',{id:uid(),name,last4:l4});await load();toast('เพิ่มแล้ว');settings()}
+async function backup(){download(`backup-บัญชีร้าน-${today()}.json`,JSON.stringify({v:1,cfg:CFG,accounts:S.accounts,sales:S.sales,expenses:S.expenses,slips:await DB.all('slips')}),'application/json')}
+async function restore(f){if(!f||!confirm('ข้อมูลในเครื่องจะถูกแทนที่ทั้งหมด ยืนยันหรือไม่?'))return;
+ try{const d=JSON.parse(await f.text());for(const s of STORES){await DB.clear(s);for(const o of d[s]||[])await DB.put(s,o)}if(d.cfg){CFG=d.cfg;saveCFG()}await load();toast('กู้คืนสำเร็จ');go('home')}catch(e){alert('ไฟล์ไม่ถูกต้อง')}}
+
+/* ===== เริ่มทำงาน ===== */
+const views={home,sales,expense,price,report,settings};
+function go(v){cur=v;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));views[v]();scrollTo(0,0)}
+(async()=>{await DB.open();await load();navigator.storage?.persist?.();$('#title').textContent=CFG.shop||'บัญชีร้าน';go('home');
+ if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')})();
+</script>
+</body>
+</html>
